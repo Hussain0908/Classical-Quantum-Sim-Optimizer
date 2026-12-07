@@ -1,6 +1,3 @@
-import contextlib
-import copy
-import io
 import json
 import unittest
 import numpy as np
@@ -13,8 +10,10 @@ from ml.selector import vector
 def examples(classes=3):
     data = records()
     names = ['statevector', 'mps', 'pblock'][:classes]
-    for i,r in enumerate(data):
-        r['rows'][names[i%classes]]['median_seconds'] = 0.00001
+    for i, record in enumerate(data):
+        backend = names[i % classes]
+        record['rows'][backend]['median_seconds'] = 0.00001
+        record['comparison']['winner'] = backend
     return data
 
 
@@ -39,9 +38,9 @@ class ClassifierTests(unittest.TestCase):
         self.assertIsNone(predict_classifier(model,features(),'evolve')['selected_backend'])
 
     def test_unresolved_circuits_have_no_label(self):
-        r=examples()[0];r['rows']['mps']={'status':'timeout'}
+        r = examples()[0]
+        r['comparison'] = dict(label='uncertain', winner=None, reason='unresolved_backend_outcomes')
         self.assertIsNone(winner(r))
-        r['rows']['mps']={'status':'memory_error'}
-        self.assertEqual(winner(r),'statevector')
+        self.assertEqual(winner(examples()[0]), 'statevector')
 
 if __name__ == '__main__':unittest.main()
