@@ -13,20 +13,8 @@ import time
 from .selector import fit_selector, predict_selector
 
 
-BACKENDS = ("statevector", "mps", "pblock", "stabilizer")
-_RESOLVED = {"ok", "resource_exceeded", "memory_error"}
-_FAILURES = {"ineligible", "resource_exceeded", "memory_error", "timeout", "crash", "error"}
-
-
-def _resolved(record):
-    rows = record["rows"]
-    if set(rows) != set(BACKENDS):
-        return False
-    return any(row["status"] == "ok" for row in rows.values()) and all(
-        rows[backend]["status"] in _RESOLVED
-        or (backend == "stabilizer" and rows[backend]["status"] == "ineligible")
-        for backend in BACKENDS
-    )
+_FAILURES = {"ineligible", "resource_exceeded", "memory_error", "memory_cap_exceeded", "timeout",
+             "crash", "error", "incorrect", "accuracy_unverified", "mixed"}
 
 
 def _quantile(values, fraction):
@@ -42,7 +30,8 @@ def _outcome(record, prediction, latency, fold):
     selected = prediction["selected_backend"]
     row = record["rows"].get(selected) if selected is not None else None
     status = row["status"] if row else ("unobserved" if selected is not None else None)
-    resolved = _resolved(record)
+    comparison = record["comparison"]
+    resolved = comparison["label"] == "winner"
     best = min(
         (value["median_seconds"] for value in record["rows"].values()
          if value["status"] == "ok"),
@@ -50,7 +39,7 @@ def _outcome(record, prediction, latency, fold):
     ) if resolved else None
     selected_seconds = row["median_seconds"] if status == "ok" else None
     slowdown = selected_seconds / best if resolved and status == "ok" else None
-    return {
+    outcome = {
         "path": record["path"],
         "family": record["family"],
         "group": record["group"],
@@ -58,6 +47,8 @@ def _outcome(record, prediction, latency, fold):
         "task": record["task"],
         "fold": fold,
         "comparison_resolved": resolved,
+        "comparison_label": comparison["label"],
+        "comparison_reason": comparison["reason"],
         "selected_backend": selected,
         "selected_status": status,
         "selected_seconds": selected_seconds,
@@ -65,9 +56,7 @@ def _outcome(record, prediction, latency, fold):
         "selection_unobserved": selected is not None and status not in _FAILURES | {"ok"},
         "abstained": selected is None,
         "fastest_seconds": best,
-        "correct": (status == "ok" and math.isclose(selected_seconds, best,
-                                                       rel_tol=1e-12, abs_tol=0.0))
-        if resolved else None,
+        "correct": selected == comparison["winner"] if resolved else None,
         "slowdown": slowdown,
         "excluded_backends": prediction.get("excluded_backends", {}),
         "warnings": prediction.get("warnings", []),
@@ -78,6 +67,7 @@ def _outcome(record, prediction, latency, fold):
                              for name, value in record["rows"].items()
                              if value["status"] == "ok"},
     }
+    return outcome
 
 
 def _metrics(outcomes):
