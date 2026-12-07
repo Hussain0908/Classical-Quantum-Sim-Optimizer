@@ -7,14 +7,8 @@ import hashlib
 import json
 import statistics
 import struct
-import sys
 
 FEATURE_VERSION = 1
-
-
-def collector_module():
-    """Compatibility accessor for existing feature/selector callers."""
-    return sys.modules[__name__]
 
 
 def gate_traits_classifier():
