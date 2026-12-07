@@ -15,10 +15,10 @@ from ml.selector import tree_value
 from ml.structural_features import feature_vector, input_names
 
 BACKENDS = ('mps', 'pblock')
-MEMORY_FAILURES = frozenset(('memory_error', 'resource_exceeded'))
-def memory_label(row):
-    status = row.get('status')
-    return 0 if status == 'ok' else 1 if status in MEMORY_FAILURES else None
+
+
+def record_memory_label(record, backend):
+    return record['memory_targets'].get(backend)
 
 
 def fit_memory_models(records, settings, feature_set, params, seed=71):
@@ -27,18 +27,18 @@ def fit_memory_models(records, settings, feature_set, params, seed=71):
                   input_names=list(input_names(feature_set)), settings=dict(settings),
                   parameters=dict(params), seed=seed, models={})
     for backend in BACKENDS:
-        labeled = [r for r in records if memory_label(r['rows'].get(backend, {})) is not None]
-        y = [memory_label(r['rows'][backend]) for r in labeled]
+        labeled = [(r, label) for r in records if (label := record_memory_label(r, backend)) is not None]
+        y = [label for _, label in labeled]
         model = dict(training_examples=len(labeled), memory_failures=sum(y),
-                     success_groups=len({r['group'] for r in labeled if memory_label(r['rows'][backend]) == 0}),
-                     failure_groups=len({r['group'] for r in labeled if memory_label(r['rows'][backend]) == 1}),
-                     tasks=sorted({r['task'] for r in labeled}))
+                     success_groups=len({r['group'] for r, label in labeled if label == 0}),
+                     failure_groups=len({r['group'] for r, label in labeled if label == 1}),
+                     tasks=sorted({r['task'] for r, _ in labeled}))
         if not labeled:
             model['unavailable'] = True
         elif len(set(y)) == 1:
             model['constant_failure_score'] = float(y[0])
         else:
-            x = [feature_vector(r['features'], r['task'], settings, feature_set) for r in labeled]
+            x = [feature_vector(r['features'], r['task'], settings, feature_set) for r, _ in labeled]
             forest = RandomForestClassifier(**params, random_state=seed, n_jobs=1).fit(x, y)
             model.update(classes=forest.classes_.tolist(),
                          trees=[export_probability_tree(t) for t in forest.estimators_])
