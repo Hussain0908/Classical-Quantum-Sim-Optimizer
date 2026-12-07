@@ -1,18 +1,14 @@
 """Small synthetic ML fixtures; no quantum simulators execute."""
 import json
-import math
 import unittest
 
-import numpy as np
-
-
-from ml.data import FEATURE_NAMES, BOOLEAN_FEATURES
+from ml.feature_schema import FEATURE_NAMES, BOOLEAN_FEATURES
 from ml.selector import (fit_selector, predict_selector, eligible_backends, vector)
 from ml.structural_features import enrich_features
 from test_collection_features import circuit
 
 
-SETTINGS = dict(task='auto', shots=1000, repeats=5, warmups=1,
+SETTINGS = dict(task='auto', shots=1000, warmups=1,
                 threads=4, parallel_shots=1, max_memory_mb=1024, seed=71)
 
 
@@ -29,7 +25,9 @@ def records():
         rows = {b: dict(status='ok', median_seconds=t * (i+1)) for b, t in
                 [('statevector', .01), ('mps', .02), ('pblock', .03), ('stabilizer', .005)]}
         out.append(dict(path=f'c{i}', family=f'f{i}', group=f'g{i}',
-                        normalized_sha256=f'{i:064x}', features=features(i+2), task='shots', rows=rows))
+                        normalized_sha256=f'{i:064x}', features=features(i+2), task='shots', rows=rows,
+                        comparison=dict(label='winner', winner='stabilizer', reason='paired_runtime_evidence'),
+                        memory_targets=dict.fromkeys(rows, 0)))
     return out
 
 
