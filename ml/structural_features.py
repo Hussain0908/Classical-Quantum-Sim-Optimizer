@@ -9,7 +9,7 @@ The interaction graph is a conservative historical proxy, not entanglement.
 from functools import lru_cache
 import math
 
-from ml.data import FEATURE_NAMES, validate_features
+from ml.feature_schema import FEATURE_NAMES, validate_features
 
 FEATURE_VERSION = 2
 BASIS_NAMES = (
@@ -284,7 +284,7 @@ def extract_structure(data):
 
 
 def enrich_features(data, base):
-    """Preserve all v1 fields while versioning the additional static inputs."""
+    """Preserve the base feature fields and add versioned structural inputs."""
     validate_features(base)
     if sum(r['size'] for r in data['qregs'].values()) != base['num_qubits']:
         raise ValueError('Circuit width does not match saved features')
