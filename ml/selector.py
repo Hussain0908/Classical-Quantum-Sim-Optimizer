@@ -1,7 +1,7 @@
 """The public selector: boosted winner classification with a memory filter."""
 import math
-from ml.circuit import collector_module
-from ml.data import FEATURE_NAMES, validate_features
+from ml.circuit import resource_preflight
+from ml.feature_schema import FEATURE_NAMES, validate_features
 
 BACKENDS = ('statevector', 'mps', 'pblock', 'stabilizer')
 INPUT_NAMES = (*FEATURE_NAMES, 'task_is_shots', 'log1p_shots')
@@ -15,13 +15,7 @@ def vector(features, task, settings):
     validate_features(features)
     if task not in ('shots', 'evolve'):
         raise ValueError('Task must be shots or evolve')
-    values = [features[name] for name in FEATURE_NAMES]
-    if any(not isinstance(x, (bool, int, float)) or not math.isfinite(x) or x < 0 for x in values):
-        raise ValueError('Features must contain finite nonnegative numbers or booleans')
-    n = features['num_qubits']
-    if isinstance(n, bool) or n != int(n):
-        raise ValueError('num_qubits must be a nonnegative integer')
-    return [float(x) for x in values] + [float(task == 'shots'),
+    return [float(features[name]) for name in FEATURE_NAMES] + [float(task == 'shots'),
             math.log1p(settings['shots']) if task == 'shots' else 0.0]
 
 
@@ -32,7 +26,7 @@ def eligible_backends(features, task, settings):
         return [], {b: 'Shot sampling requires explicit measurements' for b in BACKENDS}
     if not features['stabilizer_eligible']:
         excluded['stabilizer'] = 'Circuit is not supported by the exact stabilizer compiler'
-    preflight = collector_module().resource_preflight('statevector', int(features['num_qubits']), settings)
+    preflight = resource_preflight('statevector', features['num_qubits'], settings)
     if preflight is not None:
         excluded['statevector'] = preflight['reason']
     return [b for b in BACKENDS if b not in excluded], excluded
