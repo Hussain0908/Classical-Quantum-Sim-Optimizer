@@ -10,7 +10,7 @@ import uuid
 for name in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS'):
     os.environ[name] = '1'
 
-from ml.circuit import load_artifact
+from ml.circuit import extract_features, gate_traits_classifier, load_artifact
 from ml.data import load_datasets
 from ml.evaluation import evaluate
 from ml.selector import fit_selector
@@ -20,10 +20,13 @@ from ml.structural_features import enrich_features
 def prepare_records(records, config):
     """Enrich static inputs from verified artifacts; never evolve a circuit."""
     sources = {c['run_id']: c for c in config.get('source_configs', [config])}
+    traits = gate_traits_classifier()
     result = []
     for record in records:
-        source = sources[record.get('source_run_id', config['run_id'])]
+        source = sources[record['source_run_id']]
         circuit, _ = load_artifact(Path(source['imports']), record['metadata'])
+        if extract_features(circuit, traits) != record['features']:
+            raise ValueError(f"Frozen features differ from normalized artifact: {record['path']}")
         result.append(dict(record, features=enrich_features(circuit, record['features'])))
     return result
 
@@ -54,6 +57,7 @@ def main(argv=None):
         created_at=datetime.now(timezone.utc).isoformat(), seed=args.seed,
         training_data_sha256=hashlib.sha256(raw.encode()).hexdigest(),
         run_config=dict(normalization=config['normalization'], settings=config['settings'],
+                         label_policy=config['label_policy'],
                         provenance={k: machine[k] for k in ('machine', 'processor', 'cpu_count') if k in machine}),
         feature_scope='Static circuit properties only; no family names, outcomes or timings as inputs',
         limitations=['Uncalibrated scores', 'Memory filtering can exclude successful backends',
