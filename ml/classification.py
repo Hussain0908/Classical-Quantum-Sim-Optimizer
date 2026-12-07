@@ -4,13 +4,11 @@ import numpy as np
 
 from ml.selector import eligible_backends, export_tree, tree_value
 from ml.structural_features import base_features, feature_vector, input_names
-from ml.evaluation import _resolved
+
 
 def winner(record):
-    if not _resolved(record):
-        return None
-    return min((b for b, r in record['rows'].items() if r['status'] == 'ok'),
-               key=lambda b: (record['rows'][b]['median_seconds'], b))
+    comparison = record['comparison']
+    return comparison['winner'] if comparison['label'] == 'winner' else None
 
 
 def export_probability_tree(estimator):
