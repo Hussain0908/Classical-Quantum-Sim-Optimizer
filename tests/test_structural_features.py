@@ -132,12 +132,11 @@ class StructuralTests(unittest.TestCase):
         self.assertIsNotNone(predict_classifier(model, features(), 'shots')['selected_backend'])
 
     def test_cli_extracts_version_two_without_simulating(self):
-        from ml.circuit import collector_module
+        from ml.circuit import extract_features, gate_traits_classifier
         from ml.predict_selector import main
         data = circuit(2, [dict(kind='h', qubit=0), dict(kind='cx', control=0, target=1),
                            dict(kind='measure', qubit=0, cbit=0)], cbits=1)
-        collector = collector_module()
-        base = collector.extract_features(data, collector.gate_traits_classifier())
+        base = extract_features(data, gate_traits_classifier())
         record = examples()[0]
         record['features'] = enrich_features(data, base)
         from ml.selector import fit_selector
