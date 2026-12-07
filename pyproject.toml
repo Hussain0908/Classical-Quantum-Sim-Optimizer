@@ -19,6 +19,8 @@ build-backend = "maturin"
 [project.optional-dependencies]
 ml = ["scikit-learn>=1.5,<1.8"]
 qasm = ["qiskit>=2.5,<3"]
+qasm3 = ["qiskit>=2.5,<3", "qiskit-qasm3-import>=0.6,<0.7", "openqasm3[parser]>=1,<2"]
+hdf5 = ["qiskit>=2.5,<3", "h5py>=3.10,<4"]
 test = [
     "pytest>=8.0",
     "qiskit>=2.5,<3",
