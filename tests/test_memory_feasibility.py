@@ -7,11 +7,10 @@ from pathlib import Path
 import tempfile
 import unittest
 
-import numpy as np
 from sklearn.ensemble import RandomForestClassifier
 
 from ml.classification import fit_classifier
-from ml.memory_feasibility import (filter_prediction, fit_memory_models, memory_label,
+from ml.memory_feasibility import (filter_prediction, fit_memory_models, record_memory_label,
                                    predict_guarded_classifier, predict_memory_scores)
 from ml.structural_features import enrich_features, feature_vector
 from test_collection_features import circuit
@@ -32,19 +31,19 @@ def enriched_examples():
 
 
 class MemoryTests(unittest.TestCase):
-    def test_only_observed_memory_failures_are_positive(self):
-        self.assertEqual(memory_label(dict(status='ok')), 0)
-        for status in ('memory_error', 'resource_exceeded'):
-            self.assertEqual(memory_label(dict(status=status)), 1)
-        for status in ('timeout', 'ineligible', 'crash', 'error', None):
-            self.assertIsNone(memory_label(dict(status=status)))
-        self.assertIsNone(memory_label({}))
+    def test_memory_model_consumes_explicit_targets(self):
+        record = dict(memory_targets=dict(mps=None, pblock=1, statevector=0),
+                      rows=dict(mps=dict(status='ok')))
+        self.assertIsNone(record_memory_label(record, 'mps'))
+        self.assertIsNone(record_memory_label(record, 'stabilizer'))
+        self.assertEqual(record_memory_label(record, 'pblock'), 1)
+        self.assertEqual(record_memory_label(record, 'statevector'), 0)
 
     def test_export_scores_match_sklearn(self):
         data = enriched_examples()
         for i, record in enumerate(data):
-            record['rows']['mps']['status'] = 'memory_error' if i % 2 else 'ok'
-        data[0]['rows']['pblock']['status'] = 'timeout'
+            record['memory_targets']['mps'] = i % 2
+        data[0]['memory_targets']['pblock'] = None
         for feature_set in ('baseline', 'combined'):
             params = dict(n_estimators=7, max_depth=3, class_weight='balanced')
             guard = json.loads(json.dumps(fit_memory_models(data, SETTINGS, feature_set, params)))
@@ -62,8 +61,7 @@ class MemoryTests(unittest.TestCase):
     def test_constant_missing_and_unknown_task(self):
         data = enriched_examples()
         for r in data:
-            r['rows']['mps']['status'] = 'memory_error'
-            r['rows']['pblock']['status'] = 'timeout'
+            r['memory_targets'].update(mps=1, pblock=None)
         guard = fit_memory_models(data, SETTINGS, 'combined', {})
         self.assertEqual(predict_memory_scores(guard, data[0]['features'], 'shots'), dict(mps=1., pblock=None))
         self.assertEqual(predict_memory_scores(guard, data[0]['features'], 'evolve'), dict(mps=None, pblock=None))
@@ -90,11 +88,10 @@ class MemoryTests(unittest.TestCase):
 
 
     def test_guarded_cli_and_original_winner_identity(self):
-        from ml.circuit import collector_module
+        from ml.circuit import extract_features, gate_traits_classifier
         from ml.predict_selector import main
         data = circuit(2, [dict(kind='h', qubit=0), dict(kind='measure', qubit=0, cbit=0)], cbits=1)
-        collector = collector_module()
-        base = collector.extract_features(data, collector.gate_traits_classifier())
+        base = extract_features(data, gate_traits_classifier())
         record = examples()[0]
         record['features'] = enrich_features(data, base)
         original = fit_classifier([record], SETTINGS, {})
