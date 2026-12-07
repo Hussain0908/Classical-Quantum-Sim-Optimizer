@@ -1,0 +1,8 @@
+# Development setup: runtime, test, ML, and both OpenQASM parsers.
+-e .[test,qasm3]
+
+# Python/Rust extension build frontend, also declared in pyproject.toml.
+maturin>=1.0,<2.0
+
+# Optional but strongly recommended for the single-file PennyLane MQT-Bench dataset:
+# uv pip install --python .venv/bin/python -e '.[hdf5]'
