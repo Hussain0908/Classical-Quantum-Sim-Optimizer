@@ -3,7 +3,7 @@ import copy
 import unittest
 from unittest.mock import patch
 
-from ml.evaluation import evaluate, _metrics, _outcome, _resolved
+from ml.evaluation import evaluate, _metrics, _outcome
 from test_ml_classification import examples
 from test_ml_selector import SETTINGS
 from ml.structural_features import enrich_features
@@ -35,6 +35,7 @@ class EvaluationTests(unittest.TestCase):
         data = examples()[:3]
         data[0]['rows']['mps'] = dict(status='memory_error')
         data[2]['rows']['mps'] = dict(status='timeout')
+        data[2]['comparison'] = dict(label='uncertain', winner=None, reason='unresolved_backend_outcomes')
         outcomes = [_outcome(r, dict(selected_backend=selected), 0., 1)
                     for r, selected in zip(data, ('mps', None, 'mps'))]
         m = _metrics(outcomes)
@@ -45,13 +46,14 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(m['accuracy'], 0)
         self.assertEqual(m['slowdown_count'], 0)
 
-    def test_unresolved_labels_and_exact_ties(self):
-        for status in ('timeout', 'crash', 'error'):
-            r = examples()[0]; r['rows']['mps'] = dict(status=status)
-            self.assertFalse(_resolved(r))
-        r = examples()[0]; r['rows'].pop('mps'); self.assertFalse(_resolved(r))
-        r = examples()[0]; r['rows']['mps']['median_seconds'] = r['rows']['statevector']['median_seconds']
-        self.assertTrue(_outcome(r, dict(selected_backend='mps'), 0., 1)['correct'])
+    def test_unresolved_and_tied_comparisons_are_not_scored_as_winners(self):
+        for label, reason in (('uncertain', 'partial_round'), ('tied', 'paired_runtime_evidence')):
+            record = examples()[0]
+            record['comparison'] = dict(label=label, winner=None, reason=reason)
+            outcome = _outcome(record, dict(selected_backend='mps'), 0., 1)
+            self.assertFalse(outcome['comparison_resolved'])
+            self.assertIsNone(outcome['correct'])
+            self.assertEqual(outcome['comparison_label'], label)
 
     def test_invalid_fold_count(self):
         for folds in (0, 1, True):
